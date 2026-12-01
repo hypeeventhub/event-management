@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Search, UsersRound, X } from "lucide-react";
+import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Search, Upload, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import AnsweredFormsDialog from "@/components/dashboard/answered-forms-dialog";
 import VotingActivityDialog from "@/components/dashboard/voting-activity-dialog";
 import { AttendanceShareControl } from "@/components/attendees/attendance-share-control";
+import AttendeeCsvImportDialog from "@/components/attendees/attendee-csv-import-dialog";
 import api from "@/lib/api";
 import { buildAllRegistrantsCsv, buildAttendeeExportData } from "@/lib/attendee-export.mjs";
 import { getAttendeesChannelName, getEcho } from "@/lib/echo";
@@ -30,6 +31,7 @@ export default function EventAttendeesPage() {
   const [checkingIn, setCheckingIn] = useState(null);
   const [exportingFormat, setExportingFormat] = useState("");
   const [actionError, setActionError] = useState("");
+  const [importEventSlug, setImportEventSlug] = useState(null);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
   const [selectedVotingRegistration, setSelectedVotingRegistration] = useState(null);
   const [selectedSeatRegistration, setSelectedSeatRegistration] = useState(null);
@@ -102,6 +104,8 @@ export default function EventAttendeesPage() {
     total: registrationPage.all_total ?? event.registrations_count ?? registrationPage.total,
   } : null;
   const eventFinished = isEventFinished(data?.event?.ends_at);
+  const activeRegistrationForm = data?.event?.active_registration_form;
+  const importOpen = importEventSlug === id;
   const error = eventError || registrationsError;
   const isLoading = eventLoading || (registrationsLoading && !registrationPage);
   const resultCount = registrationPage?.total ?? 0;
@@ -300,7 +304,7 @@ export default function EventAttendeesPage() {
     return <main className="flex min-h-screen items-center justify-center bg-[#fffaf7]"><LoaderCircle className="size-8 animate-spin text-[#f6671e]" /></main>;
   }
 
-  if (error || !data) {
+  if (!data || (error && !importOpen)) {
     return <main className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#fffaf7] p-6 text-center text-[#25170f]"><p>The attendee list could not be loaded.</p><Button asChild variant="secondary"><Link href="/">Return to dashboard</Link></Button></main>;
   }
 
@@ -312,6 +316,12 @@ export default function EventAttendeesPage() {
           <div><p className="text-xs font-bold tracking-[0.08em] text-[#f6671e] uppercase">Registered attendees</p><h1 className="mt-1 text-3xl font-bold text-[#25170f]">{data.event.title}</h1><p className="mt-1 text-sm text-[#6f625b]">{data.total} total registration{data.total === 1 ? "" : "s"}</p></div>
           <div className="flex flex-wrap items-center gap-3">
             {activeTab === "attendees" && <>
+              {!eventFinished && activeRegistrationForm && (
+                <Button type="button" onClick={() => setImportEventSlug(id)}>
+                  <Upload />
+                  Upload CSV
+                </Button>
+              )}
               <Button type="button" variant="secondary" onClick={exportToExcel} disabled={Boolean(exportingFormat) || data.total === 0}>
                 {exportingFormat === "excel" ? <LoaderCircle className="animate-spin" /> : <FileSpreadsheet />}
                 {exportingFormat === "excel" ? "Exporting..." : "Export Excel"}
@@ -541,6 +551,17 @@ export default function EventAttendeesPage() {
         </div>
       </div>
 
+      {importOpen && (
+        <AttendeeCsvImportDialog
+          key={id}
+          eventSlug={id}
+          fields={activeRegistrationForm?.fields ?? []}
+          onOpenChange={(open) => setImportEventSlug(open ? id : null)}
+          onImported={() => {
+            void Promise.allSettled([mutateRegistrations(), mutateSeating()]);
+          }}
+        />
+      )}
       <AnsweredFormsDialog
         registration={selectedRegistration}
         open={Boolean(selectedRegistration)}
