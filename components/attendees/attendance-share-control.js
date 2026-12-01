@@ -37,7 +37,7 @@ export function AttendanceShareControl({ eventSlug }) {
       const response = await api.post(endpoint);
       const url = new URL(`/shared-attendance/${encodeURIComponent(response.data.data.token)}`, window.location.origin).toString();
       setShareUrl(url);
-      setMessage("Anyone with this link can view the attendance page. Copy it now; replacing the link will disable this one.");
+      setMessage("Anyone with this link can view attendance, seating, and submitted custom form answers. Copy it now; replacing the link will disable this one.");
       await mutate();
     } catch (requestError) {
       setError(requestError.response?.data?.message || "The share link could not be created.");
@@ -80,7 +80,7 @@ export function AttendanceShareControl({ eventSlug }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 font-semibold"><Link2 className="size-4 text-[#f6671e]" />External attendance view</h2>
-          <p className="mt-1 text-xs text-[#6f625b]">Read-only attendee list, seating chart, and exports.</p>
+          <p className="mt-1 text-xs text-[#6f625b]">Read-only attendee list, submitted registration forms, seating chart, and exports.</p>
         </div>
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${linkStatus?.active ? "bg-[#e5f3e7] text-[#255b31]" : "bg-[#f7f1ed] text-[#6f625b]"}`}>
           {isLoading ? "Checking…" : statusError ? "Status unavailable" : linkStatus?.active ? "Link active" : "No active link"}

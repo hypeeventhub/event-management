@@ -1,16 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Eye } from "lucide-react";
 import useSWR from "swr";
 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SharedRegistrationFormDialog } from "@/components/attendees/shared-registration-form-dialog";
 import { buildSharedAttendanceCsv, buildSharedAttendanceExportData, loadAllSharedAttendance, loadSharedAttendance, loadSharedSeating } from "@/lib/shared-attendance.mjs";
 
 const pageSize = 50;
 
-function fetchAttendance([token, page, search]) {
-  return loadSharedAttendance(token, { page, search, perPage: pageSize });
+function fetchAttendance([token, page, search, checkIn, sort]) {
+  return loadSharedAttendance(token, { page, search, checkIn, sort, perPage: pageSize });
 }
 
 function fetchSeating([token, tableNumber]) {
@@ -46,6 +48,9 @@ export function SharedAttendanceView({ token }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [checkIn, setCheckIn] = useState("all");
+  const [sort, setSort] = useState("newest_registered");
+  const [selectedRegistration, setSelectedRegistration] = useState(null);
   const [tableNumber, setTableNumber] = useState(1);
   const [exporting, setExporting] = useState("");
   const [exportError, setExportError] = useState("");
@@ -59,7 +64,7 @@ export function SharedAttendanceView({ token }) {
   }, [searchInput]);
 
   const { data, error, isLoading, isValidating } = useSWR(
-    token ? [token, page, search] : null,
+    token ? [token, page, search, checkIn, sort] : null,
     fetchAttendance,
     { keepPreviousData: true, shouldRetryOnError: (failure) => failure.status !== 404 },
   );
@@ -75,7 +80,7 @@ export function SharedAttendanceView({ token }) {
     setExporting(format);
     setExportError("");
     try {
-      const allData = await loadAllSharedAttendance(token);
+      const allData = await loadAllSharedAttendance(token, { checkIn, sort });
       const exportWorkbook = buildSharedAttendanceExportData(allData.registrations, allData.event.seating_enabled);
       const name = fileBaseName(allData.event.title);
 
@@ -131,17 +136,36 @@ export function SharedAttendanceView({ token }) {
               <h2 className="font-bold">Attendees</h2>
               <p className="text-xs text-[#6f625b]">Search by attendee name. Check-in and seating are read-only.</p>
             </div>
-            <label className="relative block w-full sm:max-w-sm">
-              <span className="sr-only">Search attendees by name</span>
-              <input type="search" value={searchInput} onChange={(inputEvent) => setSearchInput(inputEvent.target.value)} placeholder="Search attendee name" className="h-10 w-full rounded-lg border border-[#ffdece] bg-white px-3 text-sm outline-none focus:border-[#f6671e] focus:ring-2 focus:ring-[#f6671e]/20" />
-            </label>
+            <div className="flex w-full flex-col gap-2 sm:max-w-3xl sm:flex-row">
+              <label className="block w-full sm:flex-1">
+                <span className="sr-only">Filter by check-in status</span>
+                <select value={checkIn} onChange={(eventChange) => { setCheckIn(eventChange.target.value); setPage(1); }} className="h-10 w-full rounded-lg border border-[#ffdece] bg-white px-3 text-sm outline-none focus:border-[#f6671e] focus:ring-2 focus:ring-[#f6671e]/20">
+                  <option value="all">All check-ins</option>
+                  <option value="checked_in">Checked in</option>
+                  <option value="not_checked_in">Not checked in</option>
+                </select>
+              </label>
+              <label className="block w-full sm:flex-1">
+                <span className="sr-only">Sort attendees</span>
+                <select value={sort} onChange={(eventChange) => { setSort(eventChange.target.value); setPage(1); }} className="h-10 w-full rounded-lg border border-[#ffdece] bg-white px-3 text-sm outline-none focus:border-[#f6671e] focus:ring-2 focus:ring-[#f6671e]/20">
+                  <option value="newest_registered">Newest registered</option>
+                  <option value="oldest_registered">Oldest registered</option>
+                  <option value="name_az">Name A-Z</option>
+                  <option value="name_za">Name Z-A</option>
+                </select>
+              </label>
+              <label className="relative block w-full sm:flex-[1.2]">
+                <span className="sr-only">Search attendees by name</span>
+                <input type="search" value={searchInput} onChange={(inputEvent) => setSearchInput(inputEvent.target.value)} placeholder="Search attendee name" className="h-10 w-full rounded-lg border border-[#ffdece] bg-white px-3 text-sm outline-none focus:border-[#f6671e] focus:ring-2 focus:ring-[#f6671e]/20" />
+              </label>
+            </div>
           </div>
           {registrations.length === 0 ? (
-            <p className="p-10 text-center text-sm text-[#6f625b]">{search ? "No attendees match that name." : "No attendees are registered yet."}</p>
+            <p className="p-10 text-center text-sm text-[#6f625b]">{search ? "No attendees match that name." : checkIn === "checked_in" ? "No checked-in attendees." : checkIn === "not_checked_in" ? "No attendees are waiting to check in." : "No attendees are registered yet."}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-sm">
-                <thead className="bg-[#fff4ee] text-xs text-[#6f625b] uppercase"><tr><th className="px-4 py-3">Attendee</th><th className="px-4 py-3">Registration status</th><th className="px-4 py-3">Check-in</th>{seatingEnabled && <><th className="px-4 py-3">Table</th><th className="px-4 py-3">Seat</th></>}</tr></thead>
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-[#fff4ee] text-xs text-[#6f625b] uppercase"><tr><th className="px-4 py-3">Attendee</th><th className="px-4 py-3">Registration status</th><th className="px-4 py-3">Check-in</th>{seatingEnabled && <><th className="px-4 py-3">Table</th><th className="px-4 py-3">Seat</th></>}<th className="px-4 py-3">Registration form</th></tr></thead>
                 <tbody className="divide-y divide-[#f3e1d7]">
                   {registrations.map((registration, index) => (
                     <tr key={`${meta.current_page}-${index}-${registration.name}`}>
@@ -149,6 +173,7 @@ export function SharedAttendanceView({ token }) {
                       <td className="px-4 py-3 capitalize">{registration.status}</td>
                       <td className="px-4 py-3">{registration.checked_in ? "Checked in" : "Not checked in"}</td>
                       {seatingEnabled && <><td className="px-4 py-3">{registration.table_number ? `Table ${registration.table_number}` : "—"}</td><td className="px-4 py-3">{registration.seat_number ? `Seat ${registration.seat_number}` : "—"}</td></>}
+                      <td className="px-4 py-3"><Button type="button" variant="secondary" size="sm" aria-label={`View registration form for ${registration.name}`} onClick={() => setSelectedRegistration(registration)}><Eye className="size-4" />View form</Button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -163,6 +188,13 @@ export function SharedAttendanceView({ token }) {
             </div>
           </div>
         </Card>
+
+        <SharedRegistrationFormDialog
+          token={token}
+          registration={selectedRegistration}
+          open={Boolean(selectedRegistration)}
+          onOpenChange={(open) => { if (!open) setSelectedRegistration(null); }}
+        />
 
         {seatingEnabled && (
           <Card className="space-y-4 border border-[#ffdece] p-4 sm:p-6">
