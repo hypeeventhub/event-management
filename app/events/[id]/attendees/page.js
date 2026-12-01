@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import AnsweredFormsDialog from "@/components/dashboard/answered-forms-dialog";
 import VotingActivityDialog from "@/components/dashboard/voting-activity-dialog";
+import { AttendanceShareControl } from "@/components/attendees/attendance-share-control";
 import api from "@/lib/api";
 import { buildAllRegistrantsCsv, buildAttendeeExportData } from "@/lib/attendee-export.mjs";
 import { getAttendeesChannelName, getEcho } from "@/lib/echo";
@@ -323,6 +324,8 @@ export default function EventAttendeesPage() {
             <div className="flex size-12 items-center justify-center rounded-xl bg-[#ffdece] text-[#f6671e]">{activeTab === "seating" ? <Armchair className="size-6" /> : <UsersRound className="size-6" />}</div>
           </div>
         </div>
+
+        <AttendanceShareControl eventSlug={id} />
 
         {data.event.seating_enabled && <div
           role="tablist"

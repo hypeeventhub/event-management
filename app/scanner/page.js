@@ -75,10 +75,13 @@ function ScannerShell({ user, logout }) {
         registration_code: code,
         gate: "Scanner",
       });
-      const attendee = response.data.data.registration.attendee;
+      const registration = response.data.data.registration;
+      const attendee = registration.attendee;
+      const seatAssignment = response.data.seating_enabled ? registration.seat_assignment : null;
       setFeedback({
         ...getCheckInFeedback(response),
         detail: `${attendee.first_name} ${attendee.last_name}`,
+        seat: seatAssignment ? `Table ${seatAssignment.table_number} · Seat ${seatAssignment.seat_number}` : null,
       });
       setManualCode("");
       setCameraOpen(false);
@@ -186,6 +189,7 @@ function ScannerShell({ user, logout }) {
                 <div>
                   <p className="font-bold">{feedback.title}</p>
                   {feedback.detail && <p className="mt-1 text-sm">{feedback.detail}</p>}
+                  {feedback.seat && <p className="mt-1 text-sm font-semibold">{feedback.seat}</p>}
                   {cameraOpen && scannedCode && (
                     <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={() => { setScannedCode(""); setFeedback(null); }}>Scan another QR</Button>
                   )}
