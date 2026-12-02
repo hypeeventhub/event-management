@@ -98,7 +98,12 @@ function EmailLogsShell({ user, logout }) {
         per_page: PAGE_SIZE,
       },
     }).then((response) => response.data),
-    { revalidateOnFocus: true },
+    {
+      refreshInterval: 5000,
+      revalidateOnFocus: true,
+      refreshWhenHidden: false,
+      refreshWhenOffline: false,
+    },
   );
 
   const logs = Array.isArray(data?.data) ? data.data : [];
