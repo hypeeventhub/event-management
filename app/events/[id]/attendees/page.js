@@ -1,9 +1,9 @@
 "use client";
 
-import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Search, Upload, UsersRound, X } from "lucide-react";
+import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Mail, Search, Upload, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +34,10 @@ export default function EventAttendeesPage() {
   const [importEventSlug, setImportEventSlug] = useState(null);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
   const [selectedVotingRegistration, setSelectedVotingRegistration] = useState(null);
+  const [resendTarget, setResendTarget] = useState(null);
+  const [resendStatus, setResendStatus] = useState("idle");
+  const resendRequestPending = useRef(false);
+  const resendTrigger = useRef(null);
   const [selectedSeatRegistration, setSelectedSeatRegistration] = useState(null);
   const [seatTableNumber, setSeatTableNumber] = useState("");
   const [seatNumber, setSeatNumber] = useState("");
@@ -106,6 +110,9 @@ export default function EventAttendeesPage() {
   const eventFinished = isEventFinished(data?.event?.ends_at);
   const activeRegistrationForm = data?.event?.active_registration_form;
   const importOpen = importEventSlug === id;
+  const resendRegistration = resendTarget?.eventSlug === id ? resendTarget?.registration : null;
+  const resendPending = resendStatus === "pending";
+  const resendComplete = resendStatus === "queued" || resendStatus === "disabled";
   const error = eventError || registrationsError;
   const isLoading = eventLoading || (registrationsLoading && !registrationPage);
   const resultCount = registrationPage?.total ?? 0;
@@ -224,6 +231,23 @@ export default function EventAttendeesPage() {
       setActionError(requestError.response?.data?.message || "The seating arrangement export could not be generated.");
     } finally {
       setExportingFormat("");
+    }
+  }
+
+  async function resendQrEmail() {
+    if (!resendRegistration || resendComplete || resendRequestPending.current) return;
+
+    resendRequestPending.current = true;
+    setResendStatus("pending");
+
+    try {
+      const { data: response } = await api.post(`/api/events/${id}/registrations/${resendRegistration.id}/resend-confirmation`);
+      const status = response?.email_status;
+      setResendStatus(status === "queued" || status === "disabled" ? status : "unconfirmed");
+    } catch (error) {
+      setResendStatus(error?.response ? "error" : "unconfirmed");
+    } finally {
+      resendRequestPending.current = false;
     }
   }
 
@@ -523,6 +547,24 @@ export default function EventAttendeesPage() {
                         <td className="px-5 py-4">
                           <div className="flex items-center justify-end gap-2">
                             <Button type="button" size="icon" variant="secondary" aria-label="View answered forms" title="View answered forms" onClick={() => setSelectedRegistration(registration)}><Eye /></Button>
+                            {registration.status === "confirmed" && (
+                              <Button
+                                type="button"
+                                size="icon"
+                                variant="secondary"
+                                aria-label={`Resend QR email for ${registration.attendee.first_name} ${registration.attendee.last_name}`}
+                                aria-haspopup="dialog"
+                                title="Resend QR email"
+                                disabled={resendPending}
+                                onClick={(event) => {
+                                  resendTrigger.current = event.currentTarget;
+                                  setResendStatus("idle");
+                                  setResendTarget({ eventSlug: id, registration });
+                                }}
+                              >
+                                <Mail />
+                              </Button>
+                            )}
                             {!eventFinished && <Button type="button" size="icon" variant={checkedIn ? "secondary" : "default"} aria-label={checkedIn ? "Checked in" : "Check in attendee"} title={checkedIn ? "Checked in" : "Check in attendee"} disabled={checkedIn || checkingIn === registration.id} onClick={() => checkIn(registration)}>
                               {checkingIn === registration.id ? <LoaderCircle className="animate-spin" /> : <BadgeCheck />}
                             </Button>}
@@ -582,6 +624,58 @@ export default function EventAttendeesPage() {
           }
         }}
       />
+      <Dialog
+        open={Boolean(resendRegistration)}
+        onOpenChange={(open) => {
+          if (!open && !resendPending) setResendTarget(null);
+        }}
+      >
+        <DialogContent
+          className="max-w-md"
+          showCloseButton={!resendPending}
+          onCloseAutoFocus={(event) => {
+            if (!resendTrigger.current?.isConnected || resendTrigger.current.disabled) return;
+            event.preventDefault();
+            resendTrigger.current.focus();
+          }}
+        >
+          <div className="space-y-5 p-6">
+            <DialogHeader className="pr-8">
+              <DialogTitle>Resend QR email</DialogTitle>
+              <DialogDescription>
+                QR confirmation email for {resendRegistration?.attendee.first_name} {resendRegistration?.attendee.last_name}.
+              </DialogDescription>
+            </DialogHeader>
+
+            {resendStatus === "queued" && (
+              <p role="status" className="rounded-lg bg-[#e6f6ef] px-3 py-2 text-sm font-medium text-[#006c49]">QR email queued.</p>
+            )}
+            {resendStatus === "disabled" && (
+              <p role="status" className="rounded-lg bg-[#fff4ee] px-3 py-2 text-sm font-medium text-[#6f625b]">Registration emails are disabled in staging.</p>
+            )}
+            {resendStatus === "error" && (
+              <p role="alert" className="rounded-lg bg-[#ffdad6] px-3 py-2 text-sm font-medium text-[#93000a]">The QR email could not be queued. Please try again.</p>
+            )}
+            {resendStatus === "unconfirmed" && (
+              <p role="alert" className="rounded-lg bg-[#fff4ee] px-3 py-2 text-sm font-medium text-[#6f625b]">Couldn’t confirm whether the QR email was queued. Ask the attendee to check their inbox before retrying.</p>
+            )}
+
+            <DialogFooter>
+              {resendComplete ? (
+                <Button type="button" autoFocus onClick={() => setResendTarget(null)}>Done</Button>
+              ) : (
+                <>
+                  <Button type="button" variant="secondary" disabled={resendPending} onClick={() => setResendTarget(null)}>Cancel</Button>
+                  <Button type="button" disabled={resendPending} onClick={resendQrEmail}>
+                    {resendPending ? <LoaderCircle className="animate-spin" /> : <Mail />}
+                    {resendPending ? "Queueing…" : "Resend QR email"}
+                  </Button>
+                </>
+              )}
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(selectedSeatRegistration)}
         onOpenChange={(open) => {
