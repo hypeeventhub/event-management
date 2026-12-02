@@ -1,6 +1,7 @@
 import {
   LayoutDashboard,
   History,
+  Mail,
   CopyCheck,
   PanelLeftClose,
   ScanQrCode,
@@ -15,6 +16,7 @@ import { cn } from "@/lib/utils";
 const navigationIcons = {
   Dashboard: LayoutDashboard,
   History,
+  "Email Logs": Mail,
   "Duplicate Attendees": CopyCheck,
   "Check In & Scanner": ScanQrCode,
 };
