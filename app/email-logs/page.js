@@ -103,7 +103,7 @@ function EmailLogsShell({ user, logout }) {
       },
     }).then((response) => response.data),
     {
-      refreshInterval: 15000,
+      refreshInterval: debouncedSearch ? 0 : 15000,
       revalidateOnFocus: true,
       refreshWhenHidden: false,
       refreshWhenOffline: false,
@@ -113,6 +113,11 @@ function EmailLogsShell({ user, logout }) {
   const logs = Array.isArray(data?.data) ? data.data : [];
   const meta = data?.meta ?? {};
   const checkedAt = meta?.checked_at ?? null;
+  const emptyMessage = meta?.scan_limit_reached
+    ? `No match in the ${Number(meta.scanned ?? 0).toLocaleString()} Resend emails scanned so far. Use Next to continue searching older messages.`
+    : meta?.has_more
+      ? "No matching emails in this batch. More Resend records remain; use Next to continue."
+      : "No Resend emails match these filters.";
   const currentPage = pageIndex + 1;
   const firstItem = logs.length === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
   const lastItem = pageIndex * PAGE_SIZE + logs.length;
@@ -132,7 +137,7 @@ function EmailLogsShell({ user, logout }) {
                 </span>
                 <h1 className="text-[28px] leading-9 font-bold tracking-tight sm:text-4xl sm:leading-11">Email Logs</h1>
               </div>
-              <p className="text-sm text-[#6f625b]">Live sent-email activity from Resend for Hype Event Hub. Refreshes every 15 seconds while this page is open.</p>
+              <p className="text-sm text-[#6f625b]">Live sent-email activity from Resend for Hype Event Hub. Browsing refreshes every 15 seconds; recipient searches scan older Resend pages on demand.</p>
             </section>
 
             <Card className="p-4 sm:p-5">
@@ -206,7 +211,7 @@ function EmailLogsShell({ user, logout }) {
                     ) : error ? (
                       <tr><td colSpan={5} className="h-28 px-5 text-center text-[#6f625b]">The email log table is unavailable.</td></tr>
                     ) : logs.length === 0 ? (
-                      <tr><td colSpan={5} className="h-36 px-5 text-center text-[#6f625b]">No Resend emails match these filters.</td></tr>
+                      <tr><td colSpan={5} className="h-36 px-5 text-center text-[#6f625b]">{emptyMessage}</td></tr>
                     ) : logs.map((log) => {
                       const displayDate = log.last_event_at || log.sent_at || log.queued_at;
                       const emailType = emailTypeLabels[log.email_type] || "Application email";
