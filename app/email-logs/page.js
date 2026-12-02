@@ -15,7 +15,6 @@ import api from "@/lib/api";
 const PAGE_SIZE = 25;
 
 const statusLabels = {
-  queued: "Queued",
   sent: "Sent",
   delivered: "Delivered",
   delayed: "Delayed",
@@ -28,7 +27,6 @@ const statusLabels = {
 };
 
 const statusStyles = {
-  queued: "bg-[#fff3cf] text-[#815400]",
   sent: "bg-[#e8efff] text-[#3158a5]",
   delivered: "bg-[#e6f6ec] text-[#17663a]",
   delayed: "bg-[#fff3cf] text-[#815400]",
@@ -80,26 +78,32 @@ function EmailLogsShell({ user, logout }) {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [period, setPeriod] = useState("15d");
   const [status, setStatus] = useState("all");
-  const [page, setPage] = useState(1);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [cursors, setCursors] = useState([null]);
+
+  function resetPagination() {
+    setPageIndex(0);
+    setCursors([null]);
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  const currentCursor = cursors[pageIndex] || null;
   const { data, error, isLoading, mutate } = useSWR(
-    ["/api/email-logs", debouncedSearch, period, status, page],
-    ([url, currentSearch, currentPeriod, currentStatus, currentPage]) => api.get(url, {
+    ["/api/email-logs", debouncedSearch, period, status, currentCursor],
+    ([url, currentSearch, currentPeriod, currentStatus, cursor]) => api.get(url, {
       params: {
         search: currentSearch || undefined,
         period: currentPeriod,
         status: currentStatus,
-        page: currentPage,
-        per_page: PAGE_SIZE,
+        after: cursor || undefined,
       },
     }).then((response) => response.data),
     {
-      refreshInterval: 5000,
+      refreshInterval: 15000,
       revalidateOnFocus: true,
       refreshWhenHidden: false,
       refreshWhenOffline: false,
@@ -107,12 +111,11 @@ function EmailLogsShell({ user, logout }) {
   );
 
   const logs = Array.isArray(data?.data) ? data.data : [];
-  const meta = data?.meta;
-  const currentPage = meta?.current_page || page;
-  const lastPage = Math.max(1, meta?.last_page || 1);
-  const total = meta?.total || 0;
-  const firstItem = total === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
-  const lastItem = Math.min(currentPage * PAGE_SIZE, total);
+  const meta = data?.meta ?? {};
+  const checkedAt = meta?.checked_at ?? null;
+  const currentPage = pageIndex + 1;
+  const firstItem = logs.length === 0 ? 0 : pageIndex * PAGE_SIZE + 1;
+  const lastItem = pageIndex * PAGE_SIZE + logs.length;
 
   return (
     <div className="min-h-screen bg-[#fffaf7] text-[#25170f]">
@@ -129,7 +132,7 @@ function EmailLogsShell({ user, logout }) {
                 </span>
                 <h1 className="text-[28px] leading-9 font-bold tracking-tight sm:text-4xl sm:leading-11">Email Logs</h1>
               </div>
-              <p className="text-sm text-[#6f625b]">Search delivery activity for Hype Event Hub emails.</p>
+              <p className="text-sm text-[#6f625b]">Live sent-email activity from Resend for Hype Event Hub. Refreshes every 15 seconds while this page is open.</p>
             </section>
 
             <Card className="p-4 sm:p-5">
@@ -141,7 +144,7 @@ function EmailLogsShell({ user, logout }) {
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
-                      setPage(1);
+                      resetPagination();
                     }}
                     placeholder="Search email..."
                     aria-label="Search recipient email"
@@ -154,7 +157,7 @@ function EmailLogsShell({ user, logout }) {
                   value={period}
                   onChange={(event) => {
                     setPeriod(event.target.value);
-                    setPage(1);
+                    resetPagination();
                   }}
                 >
                   <option value="15d">Last 15 days</option>
@@ -167,7 +170,7 @@ function EmailLogsShell({ user, logout }) {
                   value={status}
                   onChange={(event) => {
                     setStatus(event.target.value);
-                    setPage(1);
+                    resetPagination();
                   }}
                 >
                   <option value="all">All Statuses</option>
@@ -180,7 +183,7 @@ function EmailLogsShell({ user, logout }) {
 
             {error && (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#ffdad6] px-4 py-3 text-sm font-medium text-[#93000a]">
-                <span className="flex items-center gap-2"><CircleAlert aria-hidden="true" className="size-4 shrink-0" />Email logs could not be loaded.</span>
+                <span className="flex items-center gap-2"><CircleAlert aria-hidden="true" className="size-4 shrink-0" />{error?.response?.data?.message || "Email logs could not be loaded."}</span>
                 <Button type="button" variant="secondary" onClick={() => mutate()}>Try again</Button>
               </div>
             )}
@@ -203,7 +206,7 @@ function EmailLogsShell({ user, logout }) {
                     ) : error ? (
                       <tr><td colSpan={5} className="h-28 px-5 text-center text-[#6f625b]">The email log table is unavailable.</td></tr>
                     ) : logs.length === 0 ? (
-                      <tr><td colSpan={5} className="h-36 px-5 text-center text-[#6f625b]">No emails match these filters.</td></tr>
+                      <tr><td colSpan={5} className="h-36 px-5 text-center text-[#6f625b]">No Resend emails match these filters.</td></tr>
                     ) : logs.map((log) => {
                       const displayDate = log.last_event_at || log.sent_at || log.queued_at;
                       const emailType = emailTypeLabels[log.email_type] || "Application email";
@@ -228,11 +231,17 @@ function EmailLogsShell({ user, logout }) {
               </div>
 
               <footer className="flex flex-col gap-3 border-t border-[#ffdece]/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                <p className="text-xs text-[#6f625b]">{total ? `Showing ${firstItem}–${lastItem} of ${total} emails` : "0 emails"}</p>
+                <p className="text-xs text-[#6f625b]">{logs.length ? `Showing ${firstItem}–${lastItem} emails from Resend` : "0 emails from Resend"}{checkedAt ? ` · Updated ${formatDate(checkedAt)}` : ""}</p>
                 <div className="flex items-center justify-end gap-2">
-                  <span className="mr-1 text-xs text-[#6f625b]">Page {currentPage} of {lastPage}</span>
-                  <Button type="button" variant="secondary" size="icon" aria-label="Previous page" title="Previous page" disabled={currentPage <= 1 || isLoading} onClick={() => setPage((value) => Math.max(1, value - 1))}><ChevronLeft aria-hidden="true" className="size-4" /></Button>
-                  <Button type="button" variant="secondary" size="icon" aria-label="Next page" title="Next page" disabled={currentPage >= lastPage || isLoading} onClick={() => setPage((value) => value + 1)}><ChevronRight aria-hidden="true" className="size-4" /></Button>
+                  <span className="mr-1 text-xs text-[#6f625b]">Page {currentPage}{meta?.has_more ? "+" : ""}</span>
+                  <Button type="button" variant="secondary" size="icon" aria-label="Previous page" title="Previous page" disabled={pageIndex <= 0 || isLoading} onClick={() => setPageIndex((value) => Math.max(0, value - 1))}><ChevronLeft aria-hidden="true" className="size-4" /></Button>
+                  <Button type="button" variant="secondary" size="icon" aria-label="Next page" title="Next page" disabled={!meta?.has_more || !meta?.next_cursor || isLoading} onClick={() => {
+                    const nextPage = pageIndex + 1;
+                    const nextCursors = cursors.slice(0, nextPage);
+                    nextCursors[nextPage] = meta?.next_cursor ?? null;
+                    setCursors(nextCursors);
+                    setPageIndex(nextPage);
+                  }}><ChevronRight aria-hidden="true" className="size-4" /></Button>
                 </div>
               </footer>
             </Card>
