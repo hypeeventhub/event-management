@@ -1,6 +1,6 @@
 "use client";
 
-import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Mail, Search, Upload, UsersRound, X } from "lucide-react";
+import { Armchair, ArrowLeft, BadgeCheck, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, LoaderCircle, Mail, Search, Trash2, Upload, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +34,9 @@ export default function EventAttendeesPage() {
   const [importEventSlug, setImportEventSlug] = useState(null);
   const [selectedRegistration, setSelectedRegistration] = useState(null);
   const [selectedVotingRegistration, setSelectedVotingRegistration] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deletingRegistration, setDeletingRegistration] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [resendTarget, setResendTarget] = useState(null);
   const [resendStatus, setResendStatus] = useState("idle");
   const resendRequestPending = useRef(false);
@@ -265,6 +268,22 @@ export default function EventAttendeesPage() {
       setActionError(requestError.response?.data?.message || "The attendee could not be checked in.");
     } finally {
       setCheckingIn(null);
+    }
+  }
+
+  async function deleteRegistration() {
+    if (!deleteTarget || deletingRegistration) return;
+
+    setDeletingRegistration(true);
+    setDeleteError("");
+    try {
+      await api.delete(`/api/events/${id}/registrations/${deleteTarget.id}`);
+      await Promise.allSettled([mutateRegistrations(), mutateSeating()]);
+      setDeleteTarget(null);
+    } catch (requestError) {
+      setDeleteError(requestError.response?.data?.message || "The attendee could not be removed from this event.");
+    } finally {
+      setDeletingRegistration(false);
     }
   }
 
@@ -568,6 +587,22 @@ export default function EventAttendeesPage() {
                             {!eventFinished && <Button type="button" size="icon" variant={checkedIn ? "secondary" : "default"} aria-label={checkedIn ? "Checked in" : "Check in attendee"} title={checkedIn ? "Checked in" : "Check in attendee"} disabled={checkedIn || checkingIn === registration.id} onClick={() => checkIn(registration)}>
                               {checkingIn === registration.id ? <LoaderCircle className="animate-spin" /> : <BadgeCheck />}
                             </Button>}
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="secondary"
+                              className="text-[#b42318] hover:bg-[#ffdad6] hover:text-[#93000a]"
+                              aria-label={`Delete ${registration.attendee.first_name} ${registration.attendee.last_name} from this event`}
+              aria-haspopup="dialog"
+                              title="Delete attendee registration"
+                              disabled={deletingRegistration}
+                              onClick={() => {
+                                setDeleteError("");
+                                setDeleteTarget(registration);
+                              }}
+                            >
+                              <Trash2 />
+                            </Button>
                           </div>
                         </td>
                       </tr>
@@ -624,6 +659,41 @@ export default function EventAttendeesPage() {
           }
         }}
       />
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deletingRegistration) {
+            setDeleteTarget(null);
+            setDeleteError("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-md" showCloseButton={!deletingRegistration}>
+          <div className="space-y-5 p-6">
+            <DialogHeader className="pr-8">
+              <DialogTitle>Delete attendee registration?</DialogTitle>
+              <DialogDescription>
+                Remove {deleteTarget?.attendee?.first_name} {deleteTarget?.attendee?.last_name} from {data.event.title}? Their answers, check-in history, seat assignment, votes, and raffle records for this event will also be deleted. Their attendee profile and registrations for other events will remain. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+
+            {deleteError && <p role="alert" className="rounded-lg bg-[#ffdad6] px-3 py-2 text-sm font-medium text-[#93000a]">{deleteError}</p>}
+
+            <DialogFooter>
+              <Button type="button" variant="secondary" disabled={deletingRegistration} onClick={() => { setDeleteTarget(null); setDeleteError(""); }}>Cancel</Button>
+              <Button
+                type="button"
+                className="bg-[#b42318] text-white hover:bg-[#93000a]"
+                disabled={deletingRegistration}
+                onClick={deleteRegistration}
+              >
+                {deletingRegistration ? <LoaderCircle className="animate-spin" /> : <Trash2 />}
+                {deletingRegistration ? "Deleting…" : "Delete registration"}
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={Boolean(resendRegistration)}
         onOpenChange={(open) => {
