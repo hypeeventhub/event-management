@@ -57,7 +57,7 @@ export function NominationForm({ open, subject, onOpenChange, onCloseAutoFocus, 
             <div>
               <label htmlFor="nomination-top-n" className="mb-1.5 block text-sm font-semibold">Number of finalists (top N)</label>
               <Input id="nomination-top-n" type="number" min={2} max={4294967295} step={1} value={topN} disabled={saving} aria-invalid={Boolean(errors.top_n)} aria-describedby={errors.top_n ? "nomination-top-n-help nomination-top-n-error" : "nomination-top-n-help"} onChange={(event) => { setTopN(event.target.value); clearError("top_n"); }} />
-              <p id="nomination-top-n-help" className="mt-1 text-xs text-[#6f625b]">At least 2. Ties can produce more finalists; a number above the nominee count includes everyone.</p>
+              <p id="nomination-top-n-help" className="mt-1 text-xs text-[#6f625b]">At least 2. Advances up to this many nominees. Ties are broken by nomination order.</p>
               {errors.top_n && <p id="nomination-top-n-error" role="alert" className="mt-1 text-xs text-[#93000a]">{errors.top_n}</p>}
             </div>
           </div>

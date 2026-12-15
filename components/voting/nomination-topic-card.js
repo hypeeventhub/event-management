@@ -62,7 +62,7 @@ export function NominationTopicCard({ topic, eventFinished, canOpen, busy, onCon
           <section aria-label={`${topic.title} finalist voting`} className="min-w-0 space-y-3">
             <div>
               <h4 className="font-bold">Finalist voting</h4>
-              <p className="text-xs text-[#6f625b]">Top finalists include ties at the cutoff.</p>
+              <p className="text-xs text-[#6f625b]">Advances up to Top N; ties are broken by nomination order.</p>
             </div>
             {TOPIC_CATEGORIES.map(({ key, label }) => {
               const ballot = topic.nomination_rounds[key]?.generated_subject;
